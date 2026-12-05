@@ -14,7 +14,7 @@ from app.generate import Generator
 from app.ingest.loaders import SUPPORTED
 from app.models import FastEmbedBM25, FastEmbedCrossEncoder, FastEmbedDense
 from app.pipeline import RAGPipeline
-from app.schemas import IngestResult, QueryRequest, QueryResponse
+from app.schemas import IngestResult, QueryRequest, QueryResponse, RetrieveResponse
 from app.store import HybridStore
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -78,6 +78,12 @@ def create_app(pipeline: RAGPipeline | None = None, settings: Settings | None = 
     def delete(doc_id: str, p: RAGPipeline = Depends(pipe)):
         p.store.delete_doc(doc_id)
         return {"deleted": doc_id}
+
+    @app.post("/retrieve", response_model=RetrieveResponse, dependencies=[Depends(auth)])
+    def retrieve(req: QueryRequest, groups: list[str] = Depends(user_groups),
+                 p: RAGPipeline = Depends(pipe)):
+        # Search + rerank only; works without an Anthropic API key.
+        return p.retrieve(req, groups)
 
     @app.post("/query", response_model=QueryResponse, dependencies=[Depends(auth)])
     def query(req: QueryRequest, groups: list[str] = Depends(user_groups),

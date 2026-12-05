@@ -7,19 +7,31 @@
 {"question": "What is our ingress cert rotation schedule?", "answerable": false}
 ```
 
+`expected_sources` must match the `source` used at ingest. With
+`scripts/ingest_dir.py` that's the path relative to the ingested folder.
+
+## Two modes
+
 ```bash
-make eval FILE=eval/my_questions.jsonl
+make eval-free FILE=eval/my_questions.jsonl   # retrieval only: no Claude calls, free
+make eval FILE=eval/my_questions.jsonl        # full pipeline, needs ANTHROPIC_API_KEY
 ```
+
+Retrieval-only mode uses `/retrieve` (hybrid search + rerank) and the same
+abstain threshold `/query` uses, so it measures everything up to the LLM call.
+Most RAG failures happen there: if the right chunk isn't retrieved, the model
+can't cite it.
 
 ## Metrics
 
-| Metric | Meaning |
-|---|---|
-| `retrieval_recall@k` | an expected source is in the reranked top k |
-| `citation_hit` | the answer cites at least one expected source |
-| `abstain_accuracy` | says "not found" for unanswerable questions and answers the rest |
-| `mean_cited_ratio` | share of answer text that carries a citation |
-| `mean_supported_ratio` | share of answer text whose citations passed the support check |
+| Metric | Mode | Meaning |
+|---|---|---|
+| `retrieval_recall@k` | both | an expected source is in the reranked top k |
+| `mrr` | both | 1 / rank of the first expected source |
+| `abstain_accuracy` | both | says "not found" for unanswerable questions and answers the rest |
+| `citation_hit` | full | the answer cites at least one expected source |
+| `mean_cited_ratio` | full | share of answer text that carries a citation |
+| `mean_supported_ratio` | full | share of answer text whose citations passed the support check |
 
 ## Tuning order
 
@@ -32,6 +44,8 @@ make eval FILE=eval/my_questions.jsonl
 
 ## Results
 
-| Config | recall@8 | citation_hit | abstain_acc | supported_ratio |
+Corpus: _describe it, e.g. "FastAPI docs, 120 pages"_ · Questions: _n answerable + m unanswerable_
+
+| Config | Mode | recall@8 | MRR | abstain_acc |
 |---|---|---|---|---|
-| _fill in after running on your corpus_ | | | | |
+| _fill in from `make eval-free`_ | retrieval-only | | | |

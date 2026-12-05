@@ -237,3 +237,16 @@ def test_llm_judge_mode(setup):
     r = c.post("/query", headers=H, json={"question": "domestic per diem"}).json()
     assert r["segments"][1]["flag"] == "unsupported"
     assert r["grounding"]["unsupported_segments"] == 1
+
+
+def test_retrieve_endpoint_no_llm(setup):
+    c, _, claude = setup
+    ingest(c, "travel.md", TRAVEL)
+    ingest(c, "pto.md", PTO)
+    r = c.post("/retrieve", headers=H, json={"question": "domestic per diem", "top_k": 3}).json()
+    assert not r["would_abstain"]
+    assert r["results"][0]["source"] == "policies/travel.md"
+    assert "$75" in r["results"][0]["text"]
+    r = c.post("/retrieve", headers=H, json={"question": "kubernetes ingress rotation"}).json()
+    assert r["would_abstain"]
+    assert not claude.calls

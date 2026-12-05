@@ -66,6 +66,13 @@ class QueryResponse(BaseModel):
     debug: dict | None = None
 
 
+class RetrieveResponse(BaseModel):
+    would_abstain: bool                   # what /query would do, without the LLM call
+    results: list[dict]                   # reranked top-k with text
+    candidates: list[dict] | None = None  # full reranked list when debug=true
+    timings: dict = {}
+
+
 class IngestResult(BaseModel):
     doc_id: str
     source: str

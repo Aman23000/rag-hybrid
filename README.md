@@ -47,6 +47,10 @@ curl -s localhost:8000/query \
   -d '{"question": "What is the domestic per diem?", "debug": true}' | jq
 ```
 
+No Anthropic API key? Everything except answer generation still works:
+ingestion, `/retrieve`, and the retrieval eval (`make eval-free`) all run on the
+local models and cost nothing.
+
 Tests don't need an API key or model downloads (fake models + in-memory Qdrant):
 
 ```bash
@@ -58,6 +62,7 @@ make install && make test
 | Endpoint | What it does |
 |---|---|
 | `POST /ingest` | multipart `file`, optional `source` and `acl`. Unchanged files are skipped; edited files replace their old chunks. |
+| `POST /retrieve` | search + rerank only, no Claude call (works without an Anthropic key) |
 | `POST /query` | `{question, top_k?, doc_filter?, debug?}`. `x-user-groups` header limits results by ACL. |
 | `DELETE /documents/{doc_id}` | remove a document |
 | `GET /health` | status + chunk count |

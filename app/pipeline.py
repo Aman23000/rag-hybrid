@@ -9,7 +9,8 @@ from app.generate import NOT_FOUND, Generator
 from app.ingest.chunker import chunk_document, doc_id_for
 from app.ingest.loaders import load_bytes
 from app.models import Reranker
-from app.schemas import IngestResult, QueryRequest, QueryResponse, Segment
+from app.schemas import (IngestResult, QueryRequest, QueryResponse,
+                         RetrieveResponse, Segment)
 from app.store import HybridStore
 
 log = logging.getLogger(__name__)
@@ -45,6 +46,40 @@ class RAGPipeline:
     # ---------------- query ----------------
     def query(self, req: QueryRequest, groups: list[str]) -> QueryResponse:
         t = {}
+        ranked, top, abstain = self._retrieve(req, groups, t)
+
+        debug = None
+        if req.debug:
+            debug = {"timings": t, "candidates": _describe(ranked)}
+
+        # Abstain before spending tokens if nothing is plausibly relevant.
+        if abstain:
+            return QueryResponse(answer=NOT_FOUND, segments=[Segment(text=NOT_FOUND)],
+                                 citations=[], abstained=True,
+                                 grounding={"reason": "low_retrieval_score"}, debug=debug)
+
+        t0 = time.perf_counter()
+        answer, segments, citations, grounding, meta = self.gen.answer(req.question, top)
+        t["generate_ms"] = _ms(t0)
+        if debug is not None:
+            debug["llm"] = meta
+        return QueryResponse(answer=answer, segments=segments, citations=citations,
+                             grounding=grounding, debug=debug)
+
+
+    def retrieve(self, req: QueryRequest, groups: list[str]) -> RetrieveResponse:
+        """Hybrid search + rerank only. No LLM call, so it costs nothing to run."""
+        t: dict = {}
+        ranked, top, abstain = self._retrieve(req, groups, t)
+        return RetrieveResponse(
+            would_abstain=abstain,
+            results=[{**d, "text": c.chunk.text}
+                     for d, c in zip(_describe(top), top)],
+            candidates=_describe(ranked) if req.debug else None,
+            timings=t,
+        )
+
+    def _retrieve(self, req: QueryRequest, groups: list[str], t: dict):
         t0 = time.perf_counter()
         candidates = self.store.hybrid_search(
             req.question, groups=groups, doc_ids=req.doc_filter,
@@ -60,27 +95,15 @@ class RAGPipeline:
         top = ranked[: req.top_k or self.s.final_k]
         t["rerank_ms"] = _ms(t0)
 
-        debug = None
-        if req.debug:
-            debug = {"timings": t, "candidates": [
-                {"chunk_id": c.chunk.chunk_id, "source": c.chunk.source,
-                 "title": c.chunk.title,
-                 "section": c.chunk.section, "fused": round(c.fused_score, 4),
-                 "rerank": round(c.rerank_score or 0, 3)} for c in ranked]}
+        abstain = not top or (top[0].rerank_score or -1e9) < self.s.min_rerank_score
+        return ranked, top, abstain
 
-        # Abstain before spending tokens if nothing is plausibly relevant.
-        if not top or (top[0].rerank_score or -1e9) < self.s.min_rerank_score:
-            return QueryResponse(answer=NOT_FOUND, segments=[Segment(text=NOT_FOUND)],
-                                 citations=[], abstained=True,
-                                 grounding={"reason": "low_retrieval_score"}, debug=debug)
 
-        t0 = time.perf_counter()
-        answer, segments, citations, grounding, meta = self.gen.answer(req.question, top)
-        t["generate_ms"] = _ms(t0)
-        if debug is not None:
-            debug["llm"] = meta
-        return QueryResponse(answer=answer, segments=segments, citations=citations,
-                             grounding=grounding, debug=debug)
+def _describe(chunks) -> list[dict]:
+    return [{"chunk_id": c.chunk.chunk_id, "source": c.chunk.source,
+             "title": c.chunk.title, "section": c.chunk.section,
+             "fused": round(c.fused_score, 4),
+             "rerank": round(c.rerank_score or 0, 3)} for c in chunks]
 
 
 def _ms(t0: float) -> float:
