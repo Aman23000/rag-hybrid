@@ -115,7 +115,10 @@ class Generator:
                 in_range = 0 <= start < end <= len(sents)
                 expected = "".join(sents[start:end]) if in_range else ""
                 provenance_ok = in_range and _norm(expected) == _norm(cit.cited_text)
-                key = (ch.chunk_id, start, end)
+
+                # provenance_ok in the key: a bad citation must never be merged
+                # into (and hidden behind) a good one with the same span.
+                key = (ch.chunk_id, start, end, provenance_ok)
                 if key not in ref_of:
                     ref_of[key] = len(citations) + 1
                     citations.append(Citation(
