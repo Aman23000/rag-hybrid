@@ -1,0 +1,3 @@
+{"question": "What is the domestic per diem?", "expected_sources": ["policies/travel.md"], "answerable": true}
+{"question": "How many PTO days roll over?", "expected_sources": ["policies/pto.md"], "answerable": true}
+{"question": "What is our Kubernetes ingress cert rotation schedule?", "answerable": false}
